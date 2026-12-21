@@ -1,6 +1,6 @@
-# GitLab CI
+# GitLab CI/CD
 
-GitLab is an OAuth identity provider which can be used in GitLab CI
+GitLab is an OAuth identity provider which can be used in GitLab CI/CD
 to generate tokens that identifies the repository and where it runs.
 
 See: <https://docs.gitlab.com/ci/secrets/id_token_authentication>
@@ -16,19 +16,26 @@ Edit the `argocd-cm` and configure the `dex.config` section:
 dex.config: |
   connectors:
     - type: oidc
-      id: github-ci
-      name: GitLab CI
+      id: gitlab-ci
+      name: GitLab CI/CD
+      grantTypes:
+        - urn:ietf:params:oauth:grant-type:token-exchange
       config:
         issuer: https://gitlab.com
         # If using GitLab self-hosted, then use your GitLab issuer
         scopes: [openid]
         userNameKey: sub
         insecureSkipEmailVerified: true
+        claimModifications:
+          newGroupFromClaims:
+            - claims: ["project_path", "environment"]
+              prefix: "gitlab"
+              delimiter: ":"
 ```
+          
+ArgoCD automatically generates a static client named `argo-cd-cli` that you can use to get your token from a GitLab CI/CD.
 
-ArgoCD automatically generates a static client named `argo-cd-cli` that you can use to get your token from a GitLab CI.
-
-Here is an example of GitLab CI that will retrieve a valid Argo CD authentication token from Dex and use it to perform operations with the CLI:
+Here is an example of GitLab CI/CD that will retrieve a valid Argo CD authentication token from Dex and use it to perform operations with the CLI:
 
 ```yaml
 deploy:
@@ -78,6 +85,9 @@ configs:
       p, project_path:my-repo/my-project:*, applications, get, infra/*, allow
       # Only main branch can sync under production project
       p, project_path:my-repo/my-project:ref_type:branch:ref:main, applications, sync, production/*, allow
+      # Only specific GitLab CI/CD project+environment can sync under production project
+      g, gitlab:my-repo/my-project:my-environment gitlab:my-repo/my-project:my-environment
+      p, gitlab:my-repo/my-project:my-environment, applications, sync, production/*, allow
 ```
 
 More info: [RBAC Configuration](../rbac.md)
